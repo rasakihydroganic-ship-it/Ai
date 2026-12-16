@@ -5,13 +5,18 @@ const app = express();
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-const WORKER_URL = "https://http.rasakihydroganic.workers.dev";
+// ============ URL WORKER BARU LU ============
+const WORKER_URL = "https://syaabots.rasakihydroganic.workers.dev/";
 
 app.post('/api/claude', async (req, res) => {
     const { prompt } = req.body;
-    if (!prompt) return res.status(400).json({ error: "Prompt kosong" });
+    if (!prompt) {
+        return res.status(400).json({ error: "Prompt kosong" });
+    }
 
     try {
+        console.log(`[DEBUG] Nembak Worker: ${prompt.substring(0, 50)}...`);
+
         // Coba POST dulu
         let response = await fetch(WORKER_URL, {
             method: 'POST',
@@ -22,7 +27,7 @@ app.post('/api/claude', async (req, res) => {
         // Kalau 400, coba GET ?prompt=
         if (response.status === 400) {
             console.log("[DEBUG] POST 400, coba GET...");
-            response = await fetch(`${WORKER_URL}/?prompt=${encodeURIComponent(prompt)}`, {
+            response = await fetch(`${WORKER_URL}?prompt=${encodeURIComponent(prompt)}`, {
                 method: 'GET'
             });
         }
@@ -41,7 +46,11 @@ app.post('/api/claude', async (req, res) => {
         res.json(data);
 
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        console.error(`[DEBUG] Error: ${error.message}`);
+        res.status(500).json({
+            error: "Gagal nembak Worker",
+            details: error.message
+        });
     }
 });
 
