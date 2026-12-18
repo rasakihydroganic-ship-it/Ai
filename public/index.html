@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="referrer" content="no-referrer">
 <title>Green Music</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
@@ -160,7 +161,7 @@
       <div class="setting-row">
         <div>
           <div class="setting-label">Auto Next</div>
-          <div class="setting-desc">Lanjut ke lagu berikutnya setelah selesai 30 detik</div>
+          <div class="setting-desc">Lanjut ke lagu berikutnya setelah selesai</div>
         </div>
         <label class="switch"><input type="checkbox" id="setAutoNext" checked><span class="slider"></span></label>
       </div>
@@ -215,7 +216,7 @@
         <svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
       </button>
     </div>
-    <audio id="audio" controls></audio>
+    <audio id="audio" controls crossorigin="anonymous"></audio>
   </div>
 
   <script>
@@ -240,6 +241,11 @@
     }
     if (settings.autoplay === false) document.getElementById('setAutoplay').checked = false;
     if (settings.autoNext === false) document.getElementById('setAutoNext').checked = false;
+
+    function proxyAudio(url) {
+      if (!url) return "";
+      return `/api/audio?url=${encodeURIComponent(url)}`;
+    }
 
     function gantiTab(tab, el) {
       currentTab = tab;
@@ -336,22 +342,20 @@
       const audio = document.getElementById('audio');
       audio.pause();
       audio.currentTime = 0;
-      audio.removeAttribute('src');
+      audio.src = proxyAudio(t.preview);
+      audio.load();
 
       document.getElementById('player').style.display = 'flex';
       document.getElementById('pCover').src = t.cover;
       document.getElementById('pTitle').textContent = t.title;
       document.getElementById('pArtist').textContent = t.artist;
 
-      audio.src = t.preview;
-
-      audio.oncanplay = () => {
-        audio.currentTime = 0;
-        if (document.getElementById('setAutoplay').checked) {
-          audio.play().catch(() => {});
-        }
+      audio.play().then(() => {
         isChanging = false;
-      };
+      }).catch(err => {
+        console.warn("Autoplay diblokir:", err.message);
+        isChanging = false;
+      });
 
       const lib = JSON.parse(localStorage.getItem('library') || '[]');
       const existing = lib.findIndex(x => x.title === t.title && x.artist === t.artist);
@@ -400,7 +404,6 @@
       document.getElementById('btnRepeat').classList.toggle('active', isRepeat);
     }
 
-    // Event ended: hanya jalan kalau audio beneran selesai + autoNext aktif
     document.getElementById('audio').addEventListener('ended', () => {
       if (isChanging) return;
       if (!document.getElementById('setAutoNext').checked) return;
