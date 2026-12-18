@@ -324,20 +324,17 @@
       isChanging = true;
 
       const audio = document.getElementById('audio');
-      
-      // Stop dan reset audio
       audio.pause();
       audio.currentTime = 0;
       audio.removeAttribute('src');
-      
+
       document.getElementById('player').style.display = 'flex';
       document.getElementById('pCover').src = t.cover;
       document.getElementById('pTitle').textContent = t.title;
       document.getElementById('pArtist').textContent = t.artist;
-      
+
       audio.src = t.preview;
-      
-      // Tunggu metadata ke-load baru play
+
       audio.onloadedmetadata = () => {
         audio.currentTime = 0;
         if (document.getElementById('setAutoplay').checked) {
@@ -346,7 +343,6 @@
         isChanging = false;
       };
 
-      // Simpan library
       const lib = JSON.parse(localStorage.getItem('library') || '[]');
       const existing = lib.findIndex(x => x.title === t.title && x.artist === t.artist);
       if (existing === -1) lib.unshift(t);
@@ -390,4 +386,75 @@
       document.getElementById('btnRepeat').classList.toggle('active', isRepeat);
     }
 
-    // Event ended dengan delay 300ms biar nggak glitch
+    document.getElementById('audio').addEventListener('ended', () => {
+      setTimeout(() => {
+        laguBerikutnya();
+      }, 300);
+    });
+
+    function simpanNama() {
+      const name = document.getElementById('setName').value.trim();
+      const s = JSON.parse(localStorage.getItem('settings') || '{}');
+      s.name = name;
+      localStorage.setItem('settings', JSON.stringify(s));
+      alert('Nama disimpan: ' + (name || '(kosong)'));
+    }
+
+    function gantiTema() {
+      const isPurple = document.getElementById('setTheme').checked;
+      document.body.classList.toggle('theme-purple', isPurple);
+      const s = JSON.parse(localStorage.getItem('settings') || '{}');
+      s.theme = isPurple ? 'purple' : 'green';
+      localStorage.setItem('settings', JSON.stringify(s));
+    }
+
+    document.getElementById('setVolume').addEventListener('input', e => {
+      document.getElementById('audio').volume = e.target.value / 100;
+      const s = JSON.parse(localStorage.getItem('settings') || '{}');
+      s.volume = e.target.value;
+      localStorage.setItem('settings', JSON.stringify(s));
+    });
+
+    document.getElementById('setAutoplay').addEventListener('change', e => {
+      const s = JSON.parse(localStorage.getItem('settings') || '{}');
+      s.autoplay = e.target.checked;
+      localStorage.setItem('settings', JSON.stringify(s));
+    });
+
+    function hapusLibrary() {
+      if (confirm('Hapus semua library?')) {
+        localStorage.removeItem('library');
+        if (currentTab === 'library') renderLibrary();
+      }
+    }
+
+    function hapusFavorites() {
+      if (confirm('Hapus semua favorites?')) {
+        localStorage.removeItem('favs');
+        favorites = [];
+        if (currentTab === 'favorites') renderFavorites();
+      }
+    }
+
+    function hapusSemua() {
+      if (confirm('Hapus SEMUA data (library, favorites, settings)?')) {
+        localStorage.clear();
+        location.reload();
+      }
+    }
+
+    async function loadCharts() {
+      try {
+        const res = await fetch('/api/charts');
+        const data = await res.json();
+        if (data.tracks && data.tracks.length > 0) {
+          queue = data.tracks;
+          document.getElementById('results').innerHTML = data.tracks.map(t => cardHTML(t)).join('');
+        }
+      } catch (e) {}
+    }
+    loadCharts();
+  </script>
+
+</body>
+</html>
