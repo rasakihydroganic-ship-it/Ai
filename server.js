@@ -5,24 +5,92 @@ const app = express();
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-app.post('/api/claude', async (req, res) => {
-    const { prompt } = req.body;
-    if (!prompt) return res.status(400).json({ error: "Prompt kosong" });
+// ==========================================
+// ENDPOINT: SEARCH LAGU (Deezer API - Gratis)
+// ==========================================
+app.get('/api/search', async (req, res) => {
+    const q = req.query.q;
+    if (!q) return res.status(400).json({ success: false, error: "Query kosong" });
 
     try {
-        const response = await fetch('https://api.syaabot.web.id/api/ai/claude?apikey=syaa-795559', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ prompt })
-        });
-
+        const response = await fetch(`https://api.deezer.com/search?q=${encodeURIComponent(q)}&limit=30`);
         const data = await response.json();
-        res.json(data);
-    } catch (error) {
-        res.status(500).json({ error: error.message });
+
+        const tracks = (data.data || []).map(t => ({
+            id: t.id,
+            title: t.title,
+            artist: t.artist?.name || "Unknown",
+            album: t.album?.title || "Unknown",
+            cover: t.album?.cover_big || t.album?.cover_medium || "",
+            preview: t.preview || "",
+            duration: t.duration || 30
+        })).filter(t => t.preview);
+
+        res.json({ success: true, total: tracks.length, tracks });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
     }
 });
 
-app.listen(process.env.PORT || 8080, () => {
-    console.log("Server Claude Anti-Limit jalan di port 8080!");
+// ==========================================
+// ENDPOINT: DETAIL TRACK BY ID
+// ==========================================
+app.get('/api/track/:id', async (req, res) => {
+    try {
+        const response = await fetch(`https://api.deezer.com/track/${req.params.id}`);
+        const data = await response.json();
+
+        if (data.error) {
+            return res.status(404).json({ success: false, error: data.error.message });
+        }
+
+        res.json({
+            success: true,
+            track: {
+                id: data.id,
+                title: data.title,
+                artist: data.artist?.name,
+                album: data.album?.title,
+                cover: data.album?.cover_big,
+                preview: data.preview,
+                duration: data.duration
+            }
+        });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
 });
+
+// ==========================================
+// ENDPOINT: TOP CHARTS / TRENDING
+// ==========================================
+app.get('/api/charts', async (req, res) => {
+    try {
+        const response = await fetch('https://api.deezer.com/chart/0/tracks?limit=20');
+        const data = await response.json();
+
+        const tracks = (data.data || []).map(t => ({
+            id: t.id,
+            title: t.title,
+            artist: t.artist?.name,
+            album: t.album?.title,
+            cover: t.album?.cover_big || t.album?.cover_medium,
+            preview: t.preview,
+            duration: t.duration
+        })).filter(t => t.preview);
+
+        res.json({ success: true, tracks });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// ==========================================
+// ENDPOINT: HEALTH CHECK
+// ==========================================
+app.get('/api/health', (req, res) => {
+    res.json({ status: "ok", service: "Green Music API", timestamp: Date.now() });
+});
+
+const PORT = process.env.PORT || 8080;
+app.listen(PORT, () => console.log(`🎵 Green Music Server jalan di port ${PORT}`));
