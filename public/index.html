@@ -159,6 +159,13 @@
       </div>
       <div class="setting-row">
         <div>
+          <div class="setting-label">Auto Next</div>
+          <div class="setting-desc">Lanjut ke lagu berikutnya setelah selesai 30 detik</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="setAutoNext" checked><span class="slider"></span></label>
+      </div>
+      <div class="setting-row">
+        <div>
           <div class="setting-label">Volume Default</div>
           <div class="setting-desc">0% - 100%</div>
         </div>
@@ -219,6 +226,7 @@
     let isShuffle = false;
     let isRepeat = false;
     let isChanging = false;
+    let isEnding = false;
 
     const settings = JSON.parse(localStorage.getItem('settings') || '{}');
     if (settings.name) document.getElementById('setName').value = settings.name;
@@ -231,6 +239,7 @@
       document.getElementById('audio').volume = settings.volume / 100;
     }
     if (settings.autoplay === false) document.getElementById('setAutoplay').checked = false;
+    if (settings.autoNext === false) document.getElementById('setAutoNext').checked = false;
 
     function gantiTab(tab, el) {
       currentTab = tab;
@@ -322,6 +331,7 @@
     function putarLagu(t) {
       if (isChanging) return;
       isChanging = true;
+      isEnding = false;
 
       const audio = document.getElementById('audio');
       audio.pause();
@@ -335,7 +345,7 @@
 
       audio.src = t.preview;
 
-      audio.onloadedmetadata = () => {
+      audio.oncanplay = () => {
         audio.currentTime = 0;
         if (document.getElementById('setAutoplay').checked) {
           audio.play().catch(() => {});
@@ -350,13 +360,17 @@
     }
 
     function laguBerikutnya() {
-      if (queue.length === 0) return;
+      if (queue.length === 0 || isEnding) return;
+      isEnding = true;
+
       if (isRepeat) {
         const audio = document.getElementById('audio');
         audio.currentTime = 0;
         audio.play().catch(() => {});
+        isEnding = false;
         return;
       }
+
       if (isShuffle) {
         currentIndex = Math.floor(Math.random() * queue.length);
       } else {
@@ -386,10 +400,17 @@
       document.getElementById('btnRepeat').classList.toggle('active', isRepeat);
     }
 
+    // Event ended: hanya jalan kalau audio beneran selesai + autoNext aktif
     document.getElementById('audio').addEventListener('ended', () => {
-      setTimeout(() => {
-        laguBerikutnya();
-      }, 300);
+      if (isChanging) return;
+      if (!document.getElementById('setAutoNext').checked) return;
+      if (isRepeat) {
+        const audio = document.getElementById('audio');
+        audio.currentTime = 0;
+        audio.play().catch(() => {});
+        return;
+      }
+      laguBerikutnya();
     });
 
     function simpanNama() {
@@ -418,6 +439,12 @@
     document.getElementById('setAutoplay').addEventListener('change', e => {
       const s = JSON.parse(localStorage.getItem('settings') || '{}');
       s.autoplay = e.target.checked;
+      localStorage.setItem('settings', JSON.stringify(s));
+    });
+
+    document.getElementById('setAutoNext').addEventListener('change', e => {
+      const s = JSON.parse(localStorage.getItem('settings') || '{}');
+      s.autoNext = e.target.checked;
       localStorage.setItem('settings', JSON.stringify(s));
     });
 
