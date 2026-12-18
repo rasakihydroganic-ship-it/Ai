@@ -5,9 +5,7 @@ const app = express();
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-// ==========================================
-// ENDPOINT: SEARCH LAGU (Deezer API - Gratis)
-// ==========================================
+// ============ SEARCH LAGU ============
 app.get('/api/search', async (req, res) => {
     const q = req.query.q;
     if (!q) return res.status(400).json({ success: false, error: "Query kosong" });
@@ -32,17 +30,12 @@ app.get('/api/search', async (req, res) => {
     }
 });
 
-// ==========================================
-// ENDPOINT: DETAIL TRACK BY ID
-// ==========================================
+// ============ TRACK DETAIL ============
 app.get('/api/track/:id', async (req, res) => {
     try {
         const response = await fetch(`https://api.deezer.com/track/${req.params.id}`);
         const data = await response.json();
-
-        if (data.error) {
-            return res.status(404).json({ success: false, error: data.error.message });
-        }
+        if (data.error) return res.status(404).json({ success: false, error: data.error.message });
 
         res.json({
             success: true,
@@ -61,14 +54,11 @@ app.get('/api/track/:id', async (req, res) => {
     }
 });
 
-// ==========================================
-// ENDPOINT: TOP CHARTS / TRENDING
-// ==========================================
+// ============ CHARTS ============
 app.get('/api/charts', async (req, res) => {
     try {
         const response = await fetch('https://api.deezer.com/chart/0/tracks?limit=20');
         const data = await response.json();
-
         const tracks = (data.data || []).map(t => ({
             id: t.id,
             title: t.title,
@@ -78,16 +68,40 @@ app.get('/api/charts', async (req, res) => {
             preview: t.preview,
             duration: t.duration
         })).filter(t => t.preview);
-
         res.json({ success: true, tracks });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
     }
 });
 
-// ==========================================
-// ENDPOINT: HEALTH CHECK
-// ==========================================
+// ============ PROXY AUDIO (BIAR NGGAK DIBLOKIR REFERER/CORS) ============
+app.get('/api/audio', async (req, res) => {
+    const url = req.query.url;
+    if (!url) return res.status(400).send("URL kosong");
+
+    try {
+        const response = await fetch(url, {
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+                'Referer': 'https://www.deezer.com/',
+                'Origin': 'https://www.deezer.com'
+            }
+        });
+
+        if (!response.ok) return res.status(response.status).send("Gagal ambil audio");
+
+        res.setHeader('Content-Type', response.headers.get('content-type') || 'audio/mpeg');
+        res.setHeader('Accept-Ranges', 'bytes');
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+
+        const buffer = Buffer.from(await response.arrayBuffer());
+        res.send(buffer);
+    } catch (err) {
+        res.status(500).send("Error proxy: " + err.message);
+    }
+});
+
+// ============ HEALTH ============
 app.get('/api/health', (req, res) => {
     res.json({ status: "ok", service: "Green Music API", timestamp: Date.now() });
 });
