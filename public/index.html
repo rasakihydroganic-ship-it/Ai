@@ -3,7 +3,6 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="referrer" content="no-referrer">
 <title>Green Music</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
@@ -242,11 +241,6 @@
     if (settings.autoplay === false) document.getElementById('setAutoplay').checked = false;
     if (settings.autoNext === false) document.getElementById('setAutoNext').checked = false;
 
-    function proxyAudio(url) {
-      if (!url) return "";
-      return `/api/audio?url=${encodeURIComponent(url)}`;
-    }
-
     function gantiTab(tab, el) {
       currentTab = tab;
       document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
@@ -342,7 +336,7 @@
       const audio = document.getElementById('audio');
       audio.pause();
       audio.currentTime = 0;
-      audio.src = proxyAudio(t.preview);
+      audio.src = t.preview;
       audio.load();
 
       document.getElementById('player').style.display = 'flex';
