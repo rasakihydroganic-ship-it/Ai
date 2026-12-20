@@ -211,7 +211,7 @@ const LS_KEY_API = 'nada_api_key';
 const LS_KEY_PLAYLISTS = 'nada_playlists';
 const LS_KEY_RECENT = 'nada_recent';
 
-function getApiKey() { return localStorage.getItem(LS_KEY_API) || ''; }
+function getApiKey() { return localStorage.getItem(LS_KEY_API) || 'AIzaSyBQUM8tI_hI1y62WDnbibFFBAKRtcEu4iA'; }
 function setApiKey(k) { localStorage.setItem(LS_KEY_API, k); }
 function getPlaylists() { try { return JSON.parse(localStorage.getItem(LS_KEY_PLAYLISTS)) || []; } catch { return []; } }
 function savePlaylists(pl) { localStorage.setItem(LS_KEY_PLAYLISTS, JSON.stringify(pl)); }
