@@ -6,7 +6,7 @@ app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ==========================================
-// DAFTAR INSTANCE INVIDIOUS (Dicoba Satu-Satu)
+// DAFTAR INSTANCE INVIDIOUS
 // ==========================================
 const INVIDIOUS_INSTANCES = [
     'https://invidious.f5.si',
@@ -24,7 +24,7 @@ const INVIDIOUS_INSTANCES = [
 ];
 
 // ==========================================
-// SEARCH LAGU (via Invidious Search)
+// SEARCH LAGU
 // ==========================================
 app.get('/api/search', async (req, res) => {
     const q = req.query.q;
@@ -62,7 +62,7 @@ app.get('/api/search', async (req, res) => {
 });
 
 // ==========================================
-// STREAM AUDIO FULL SONG (via Invidious)
+// STREAM AUDIO (PROXY — bukan redirect)
 // ==========================================
 app.get('/api/stream/:videoId', async (req, res) => {
     const videoId = req.params.videoId;
@@ -80,30 +80,25 @@ app.get('/api/stream/:videoId', async (req, res) => {
             const audioFormats = (data.adaptiveFormats || []).filter(f =>
                 f.type && f.type.startsWith('audio')
             );
-
             if (audioFormats.length === 0) continue;
 
-            // Ambil bitrate tertinggi
             const bestAudio = audioFormats.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0))[0];
+            if (!bestAudio || !bestAudio.url) continue;
 
-            if (bestAudio && bestAudio.url) {
-                // Proxy audio biar nggak kena CORS/Referer
-                const audioRes = await fetch(bestAudio.url, {
-                    headers: {
-                        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-                        'Referer': 'https://www.youtube.com/'
-                    }
-                });
+            const audioRes = await fetch(bestAudio.url, {
+                headers: {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+                    'Referer': 'https://www.youtube.com/'
+                }
+            });
+            if (!audioRes.ok) continue;
 
-                if (!audioRes.ok) continue;
+            res.setHeader('Content-Type', audioRes.headers.get('content-type') || 'audio/mp4');
+            res.setHeader('Accept-Ranges', 'bytes');
+            res.setHeader('Cache-Control', 'no-cache');
 
-                res.setHeader('Content-Type', audioRes.headers.get('content-type') || 'audio/mp4');
-                res.setHeader('Accept-Ranges', 'bytes');
-                res.setHeader('Cache-Control', 'no-cache');
-
-                const buffer = Buffer.from(await audioRes.arrayBuffer());
-                return res.send(buffer);
-            }
+            const buffer = Buffer.from(await audioRes.arrayBuffer());
+            return res.send(buffer);
         } catch (e) {
             continue;
         }
@@ -113,7 +108,7 @@ app.get('/api/stream/:videoId', async (req, res) => {
 });
 
 // ==========================================
-// CHARTS / TRENDING (via Invidious)
+// CHARTS / TRENDING
 // ==========================================
 app.get('/api/charts', async (req, res) => {
     for (const instance of INVIDIOUS_INSTANCES) {
@@ -160,4 +155,4 @@ app.get('/api/health', (req, res) => {
 });
 
 const PORT = process.env.PORT || 8080;
-app.listen(PORT, () => console.log(`🎵 Invidious Music Engine jalan di port ${PORT} — ${INVIDIOUS_INSTANCES.length} instance`));
+app.listen(PORT, () => console.log(`🎵 Invidious Music Engine jalan di port ${PORT}`));
