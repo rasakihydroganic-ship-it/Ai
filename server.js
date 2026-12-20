@@ -62,44 +62,64 @@ app.get('/api/search', async (req, res) => {
 });
 
 // ==========================================
-// STREAM AUDIO (PROXY — bukan redirect)
+// STREAM AUDIO (FIX: ?local=true + fallback formatStreams)
 // ==========================================
 app.get('/api/stream/:videoId', async (req, res) => {
     const videoId = req.params.videoId;
+    const range = req.headers.range;
 
     for (const instance of INVIDIOUS_INSTANCES) {
         try {
-            const url = `${instance}/api/v1/videos/${videoId}`;
+            // PAKE ?local=true BIAR INVIDIOUS YG PROXY AUDIO
+            const url = `${instance}/api/v1/videos/${videoId}?local=true`;
             const r = await fetch(url, {
                 headers: { 'User-Agent': 'Mozilla/5.0' },
-                signal: AbortSignal.timeout(5000)
+                signal: AbortSignal.timeout(8000)
             });
             if (!r.ok) continue;
 
             const data = await r.json();
-            const audioFormats = (data.adaptiveFormats || []).filter(f =>
+
+            // 1. Coba adaptiveFormats audio
+            let audioFormats = (data.adaptiveFormats || []).filter(f =>
                 f.type && f.type.startsWith('audio')
             );
+
+            // 2. Fallback ke formatStreams (video+audio gabung) kalau adaptiveFormats kosong
+            if (audioFormats.length === 0 && data.formatStreams) {
+                audioFormats = data.formatStreams.filter(f => f.type && f.type.includes('mp4'));
+            }
+
             if (audioFormats.length === 0) continue;
 
             const bestAudio = audioFormats.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0))[0];
             if (!bestAudio || !bestAudio.url) continue;
 
-            const audioRes = await fetch(bestAudio.url, {
-                headers: {
-                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-                    'Referer': 'https://www.youtube.com/'
-                }
-            });
-            if (!audioRes.ok) continue;
+            // Fetch audio (udah lewat Invidious proxy karena ?local=true)
+            const fetchHeaders = {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+                'Referer': instance + '/'
+            };
+            if (range) fetchHeaders['Range'] = range;
 
+            const audioRes = await fetch(bestAudio.url, { headers: fetchHeaders });
+            if (!audioRes.ok && audioRes.status !== 206) continue;
+
+            res.status(audioRes.status);
             res.setHeader('Content-Type', audioRes.headers.get('content-type') || 'audio/mp4');
             res.setHeader('Accept-Ranges', 'bytes');
+            if (audioRes.headers.get('content-length')) {
+                res.setHeader('Content-Length', audioRes.headers.get('content-length'));
+            }
+            if (audioRes.headers.get('content-range')) {
+                res.setHeader('Content-Range', audioRes.headers.get('content-range'));
+            }
             res.setHeader('Cache-Control', 'no-cache');
 
             const buffer = Buffer.from(await audioRes.arrayBuffer());
             return res.send(buffer);
         } catch (e) {
+            console.log(`Instance ${instance} gagal stream:`, e.message);
             continue;
         }
     }
