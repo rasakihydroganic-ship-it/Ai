@@ -26,7 +26,6 @@
 
   .app { height: 100vh; display: flex; flex-direction: column; }
 
-  /* TOP BAR */
   .topbar { flex-shrink: 0; padding: 14px 16px 10px; display: flex; align-items: center; gap: 10px; }
   .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 16px; margin-right: 4px; }
   .brand .bars { display: flex; align-items: flex-end; gap: 2px; height: 16px; }
@@ -36,12 +35,10 @@
   .search-wrap input::placeholder { color: #71717a; }
   .icon-btn { width: 34px; height: 34px; border-radius: 50%; background: #1c1c22; border: 1px solid #2a2a33; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 
-  /* TABS */
   .tabs { flex-shrink: 0; display: flex; gap: 6px; padding: 2px 16px 10px; overflow-x: auto; }
   .tab-pill { padding: 7px 15px; border-radius: 18px; background: #1c1c22; color: #b6b6c0; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
   .tab-pill.active { background: #f2f2f5; color: #0b0b0f; }
 
-  /* CONTENT */
   .content { flex: 1; overflow-y: auto; padding: 4px 16px 18px; }
   .content::-webkit-scrollbar { width: 0; }
   .view { display: none; }
@@ -69,7 +66,6 @@
   .playlist-card .pl-count { font-size: 11px; color: #8b8b96; margin-top: 3px; }
   .new-playlist-btn { width: 100%; padding: 12px; border: 1px dashed #30303a; border-radius: 12px; color: #9a9aa5; font-size: 12.5px; margin-bottom: 12px; }
 
-  /* NOW PLAYING BAR */
   .now-playing { flex-shrink: 0; margin: 0 10px 10px; border-radius: 16px; background: linear-gradient(135deg, #1a1a22, #15151b); border: 1px solid #262630; padding: 10px 12px; display: none; flex-direction: column; gap: 8px; }
   .now-playing.show { display: flex; }
   .np-main { display: flex; align-items: center; gap: 10px; }
@@ -88,7 +84,6 @@
 
   #ytplayer-host { position: absolute; width: 2px; height: 2px; overflow: hidden; opacity: 0; pointer-events: none; top: 0; left: 0; }
 
-  /* SETUP / API KEY MODAL */
   .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; z-index: 200; padding: 20px; }
   .modal-overlay.hide { display: none; }
   .modal { width: 100%; max-width: 360px; background: #17171d; border: 1px solid #262630; border-radius: 16px; padding: 20px; max-height: 85vh; overflow-y: auto; }
@@ -182,7 +177,6 @@
 
 <div id="ytplayer-host"></div>
 
-<!-- API KEY SETUP MODAL -->
 <div class="modal-overlay" id="setupModal">
   <div class="modal">
     <h2>Setup Nada</h2>
@@ -205,13 +199,12 @@
 <script src="https://www.youtube.com/iframe_api"></script>
 <script>
 // ==========================================
-// STORAGE HELPERS
+// STORAGE
 // ==========================================
 const LS_KEY_API = 'nada_api_key';
 const LS_KEY_PLAYLISTS = 'nada_playlists';
 const LS_KEY_RECENT = 'nada_recent';
-
-function getApiKey() { return localStorage.getItem(LS_KEY_API) || 'AIzaSyBQUM8tI_hI1y62WDnbibFFBAKRtcEu4iA'; }
+function getApiKey() { return localStorage.getItem(LS_KEY_API) || ''; }
 function setApiKey(k) { localStorage.setItem(LS_KEY_API, k); }
 function getPlaylists() { try { return JSON.parse(localStorage.getItem(LS_KEY_PLAYLISTS)) || []; } catch { return []; } }
 function savePlaylists(pl) { localStorage.setItem(LS_KEY_PLAYLISTS, JSON.stringify(pl)); }
@@ -231,7 +224,7 @@ function toast(msg, ms) {
 }
 
 // ==========================================
-// VIEW / TAB SWITCHING
+// TABS
 // ==========================================
 document.querySelectorAll('.tab-pill').forEach((btn) => {
   btn.addEventListener('click', () => switchView(btn.dataset.view));
@@ -242,7 +235,7 @@ function switchView(view) {
 }
 
 // ==========================================
-// API KEY SETUP MODAL
+// API KEY MODAL
 // ==========================================
 const setupModal = document.getElementById('setupModal');
 function openSetup() { setupModal.classList.remove('hide'); document.getElementById('apiKeyInput').value = getApiKey(); }
@@ -258,7 +251,7 @@ document.getElementById('saveApiKeyBtn').addEventListener('click', () => {
 if (!getApiKey()) openSetup(); else closeSetup();
 
 // ==========================================
-// YOUTUBE IFRAME PLAYER
+// YOUTUBE IFRAME PLAYER + MEDIA SESSION
 // ==========================================
 let ytPlayer = null;
 let ytReady = false;
@@ -319,21 +312,60 @@ setInterval(() => {
 }, 500);
 
 // ==========================================
-// PLAYBACK CONTROL
+// MEDIA SESSION API (NOTIFIKASI KONTROL LAGU)
+// ==========================================
+function setupMediaSession(track) {
+  if (!('mediaSession' in navigator)) return;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: track.title || 'Unknown',
+      artist: track.artist || 'Unknown',
+      album: 'Nada Music',
+      artwork: [
+        { src: track.thumb, sizes: '512x512', type: 'image/jpeg' },
+        { src: track.thumb, sizes: '256x256', type: 'image/jpeg' }
+      ]
+    });
+
+    navigator.mediaSession.setActionHandler('play', () => {
+      if (ytPlayer && ytPlayer.playVideo) ytPlayer.playVideo();
+    });
+    navigator.mediaSession.setActionHandler('pause', () => {
+      if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo();
+    });
+    navigator.mediaSession.setActionHandler('previoustrack', playPrev);
+    navigator.mediaSession.setActionHandler('nexttrack', playNext);
+  } catch (e) {
+    console.warn('MediaSession error:', e);
+  }
+}
+
+function updateMediaSessionState() {
+  if (!('mediaSession' in navigator)) return;
+  navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+}
+
+// ==========================================
+// PLAYBACK
 // ==========================================
 function playTrack(track, queue, index) {
-  if (!ytReady) { toast('Player masih loading, coba lagi sebentar...'); return; }
+  if (!ytReady) { toast('Player masih loading...'); return; }
   currentTrack = track;
   currentQueue = queue || [track];
   currentIndex = index !== undefined ? index : 0;
+
   ytPlayer.loadVideoById(track.id);
   ytPlayer.playVideo();
+
   document.getElementById('npThumb').src = track.thumb;
   document.getElementById('npTitle').textContent = track.title;
   document.getElementById('npArtist').textContent = track.artist;
   document.getElementById('nowPlaying').classList.add('show');
+
   isPlaying = true;
   updatePlayPauseIcon();
+  setupMediaSession(track);
+  updateMediaSessionState();
 
   const recent = getRecent().filter((t) => t.id !== track.id);
   recent.unshift(track);
@@ -345,6 +377,9 @@ function playTrack(track, queue, index) {
 function togglePlayPause() {
   if (!ytPlayer || !currentTrack) return;
   if (isPlaying) ytPlayer.pauseVideo(); else ytPlayer.playVideo();
+  isPlaying = !isPlaying;
+  updatePlayPauseIcon();
+  updateMediaSessionState();
 }
 function playNext() {
   if (!currentQueue.length) return;
@@ -378,7 +413,7 @@ function highlightPlayingRows() {
 }
 
 // ==========================================
-// SEARCH (YouTube Data API v3)
+// SEARCH
 // ==========================================
 const searchInput = document.getElementById('searchInput');
 let searchDebounce = null;
@@ -411,7 +446,7 @@ async function runSearch(query) {
     if (data.error) {
       statusEl.innerHTML = '';
       resultsEl.innerHTML = `<div class="empty-state"><p>Gagal cari: ${escapeHtml(data.error.message || 'API error')}</p></div>`;
-      if (data.error.code === 403) toast('API key bermasalah / kuota habis — cek di Pengaturan');
+      if (data.error.code === 403) toast('API key bermasalah / kuota habis');
       return;
     }
 
@@ -424,10 +459,9 @@ async function runSearch(query) {
 
     statusEl.innerHTML = '';
     if (tracks.length === 0) {
-      resultsEl.innerHTML = '<div class="empty-state"><p>Gak ketemu hasil buat pencarian itu.</p></div>';
+      resultsEl.innerHTML = '<div class="empty-state"><p>Gak ketemu hasil.</p></div>';
       return;
     }
-    resultsEl.innerHTML = '';
     tracks.forEach((t, i) => resultsEl.appendChild(buildTrackRow(t, tracks, i, true)));
     highlightPlayingRows();
   } catch (err) {
@@ -443,7 +477,7 @@ function escapeHtml(s) {
 }
 
 // ==========================================
-// TRACK ROW BUILDER (reused for search results / recent / playlist contents)
+// TRACK ROW
 // ==========================================
 function buildTrackRow(track, queue, index, showAdd) {
   const row = document.createElement('div');
@@ -466,7 +500,6 @@ function buildTrackRow(track, queue, index, showAdd) {
   if (showAdd) {
     const addBtn = document.createElement('button');
     addBtn.className = 'row-btn';
-    addBtn.setAttribute('aria-label', 'Tambah ke playlist');
     addBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
     addBtn.addEventListener('click', (e) => { e.stopPropagation(); showAddToPlaylistPicker(track); });
     row.appendChild(addBtn);
@@ -483,7 +516,7 @@ function renderRecent() {
   const recent = getRecent();
   el.innerHTML = '';
   if (recent.length === 0) {
-    el.innerHTML = '<div class="empty-state"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#6f6f78" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><p>Belum ada lagu yang diputer.<br>Cari lagu dulu lewat kolom search di atas.</p></div>';
+    el.innerHTML = '<div class="empty-state"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#6f6f78" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><p>Belum ada lagu yang diputer.</p></div>';
     return;
   }
   recent.slice(0, 8).forEach((t, i) => el.appendChild(buildTrackRow(t, recent, i, true)));
@@ -508,7 +541,7 @@ function renderLibrary() {
   const pl = getPlaylists();
   el.innerHTML = '';
   if (pl.length === 0) {
-    el.innerHTML = '<div class="empty-state"><p>Belum ada playlist. Bikin satu di atas.</p></div>';
+    el.innerHTML = '<div class="empty-state"><p>Belum ada playlist.</p></div>';
     return;
   }
   pl.forEach((p) => {
@@ -530,7 +563,7 @@ function renderHomePlaylists() {
   const pl = getPlaylists();
   el.innerHTML = '';
   if (pl.length === 0) {
-    el.innerHTML = '<div class="empty-state"><p>Belum ada playlist. Buka tab Playlist buat bikin baru.</p></div>';
+    el.innerHTML = '<div class="empty-state"><p>Belum ada playlist.</p></div>';
     return;
   }
   pl.forEach((p) => {
@@ -561,7 +594,7 @@ function openPlaylist(id) {
   el.appendChild(header);
 
   if (playlist.tracks.length === 0) {
-    el.innerHTML += '<div class="empty-state"><p>Playlist ini masih kosong. Cari lagu lalu tap tombol + buat nambahin.</p></div>';
+    el.innerHTML += '<div class="empty-state"><p>Playlist kosong.</p></div>';
     return;
   }
   playlist.tracks.forEach((t, i) => {
@@ -585,17 +618,16 @@ function openPlaylist(id) {
 function showAddToPlaylistPicker(track) {
   const pl = getPlaylists();
   if (pl.length === 0) {
-    const name = prompt('Belum ada playlist. Bikin nama playlist baru buat lagu ini:');
+    const name = prompt('Bikin nama playlist baru:');
     if (!name) return;
-    const newPl = { id: 'pl_' + Date.now(), name, tracks: [track] };
-    savePlaylists([newPl]);
+    savePlaylists([{ id: 'pl_' + Date.now(), name, tracks: [track] }]);
     renderLibrary();
     renderHomePlaylists();
-    toast('Ditambahin ke playlist baru: ' + name);
+    toast('Ditambahin ke playlist baru');
     return;
   }
   const names = pl.map((p, i) => `${i + 1}. ${p.name}`).join('\n');
-  const choice = prompt(`Tambah ke playlist mana? (ketik nomornya)\n${names}\n\nAtau ketik nama baru buat bikin playlist baru.`);
+  const choice = prompt(`Tambah ke playlist mana? (ketik nomor)\n${names}\n\nAtau ketik nama baru.`);
   if (!choice) return;
   const num = parseInt(choice, 10);
   if (!isNaN(num) && pl[num - 1]) {
@@ -603,17 +635,16 @@ function showAddToPlaylistPicker(track) {
     savePlaylists(pl);
     toast('Ditambahin ke ' + pl[num - 1].name);
   } else {
-    const newPl = { id: 'pl_' + Date.now(), name: choice, tracks: [track] };
-    pl.push(newPl);
+    pl.push({ id: 'pl_' + Date.now(), name: choice, tracks: [track] });
     savePlaylists(pl);
-    toast('Playlist baru dibuat: ' + choice);
+    toast('Playlist baru dibuat');
   }
   renderLibrary();
   renderHomePlaylists();
 }
 
 // ==========================================
-// SERVICE WORKER REGISTRATION (installable PWA)
+// SERVICE WORKER
 // ==========================================
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
