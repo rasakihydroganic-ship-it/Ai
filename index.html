@@ -253,13 +253,15 @@
 // ==========================================
 // STORAGE
 // ==========================================
+const YT_API_KEY = "AIzaSyBQUM8tI_hI1y62WDnbibFFBAKRtcEu4iA";
+
 const LS_KEY_API = 'nada_api_key';
 const LS_KEY_PLAYLISTS = 'nada_playlists';
 const LS_KEY_RECENT = 'nada_recent';
 const LS_JWT = 'nada_jwt';
 const LS_USER = 'nada_user';
 
-function getApiKey() { return localStorage.getItem(LS_KEY_API) || ''; }
+function getApiKey() { return YT_API_KEY; }
 function setApiKey(k) { localStorage.setItem(LS_KEY_API, k); }
 function getPlaylists() { try { return JSON.parse(localStorage.getItem(LS_KEY_PLAYLISTS)) || []; } catch { return []; } }
 function savePlaylists(pl) { localStorage.setItem(LS_KEY_PLAYLISTS, JSON.stringify(pl)); }
@@ -564,6 +566,15 @@ document.getElementById('lyricsCloseBtn').addEventListener('click', () => {
   document.getElementById('lyricsOverlay').classList.add('hide');
 });
 
+function cleanForLyricsSearch(title) {
+  return title
+    .replace(/\(.*?\)|\[.*?\]/g, ' ')
+    .replace(/official\s*(music\s*)?video|official\s*audio|official\s*lyric\s*video|lyrics?\s*video|lyric\s*video|audio\s*only|m\/v|mv\b|hd|4k/gi, ' ')
+    .replace(/[-–|].*$/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 async function loadLyrics(track) {
   const body = document.getElementById('lyricsBody');
   document.getElementById('lyricsThumb').src = track.thumb;
@@ -573,26 +584,42 @@ async function loadLyrics(track) {
   clearInterval(lyricsInterval);
   lyricsData = null;
 
+  const cleanTitle = cleanForLyricsSearch(track.title);
+
   try {
-    const r = await fetch(`/api/lyrics?artist=${encodeURIComponent(track.artist)}&title=${encodeURIComponent(track.title)}`);
-    const data = await r.json();
-    if (data.synced) {
-      lyricsData = parseLRC(data.synced);
-      body.innerHTML = lyricsData.map((l, i) => `<div class="lyric-line" data-i="${i}">${escapeHtml(l.text)}</div>`).join('');
-      lyricsInterval = setInterval(() => {
-        if (!ytPlayer || !ytReady || !lyricsData) return;
-        const cur = ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : 0;
-        let activeIdx = 0;
-        for (let i = 0; i < lyricsData.length; i++) if (lyricsData[i].time <= cur) activeIdx = i;
-        document.querySelectorAll('.lyric-line').forEach((e, i) => e.classList.toggle('active-line', i === activeIdx));
-      }, 500);
-    } else if (data.plain) {
-      body.textContent = data.plain;
+    const url = `https://lrclib.net/api/search?track_name=${encodeURIComponent(cleanTitle)}&artist_name=${encodeURIComponent(track.artist)}`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('status ' + res.status);
+    const list = await res.json();
+
+    let best = null;
+    if (Array.isArray(list) && list.length) {
+      best = list.find((x) => x.syncedLyrics) || list.find((x) => x.plainLyrics) || list[0];
+    }
+
+    if (best && best.syncedLyrics) {
+      lyricsData = parseLRC(best.syncedLyrics);
+      if (lyricsData.length) {
+        body.innerHTML = lyricsData.map((l, i) => `<div class="lyric-line" data-i="${i}">${escapeHtml(l.text || '♪')}</div>`).join('');
+        lyricsInterval = setInterval(() => {
+          if (!ytPlayer || !ytReady || !lyricsData) return;
+          const cur = ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : 0;
+          let activeIdx = 0;
+          for (let i = 0; i < lyricsData.length; i++) if (lyricsData[i].time <= cur) activeIdx = i;
+          document.querySelectorAll('.lyric-line').forEach((e, i) => e.classList.toggle('active-line', i === activeIdx));
+        }, 500);
+      } else {
+        body.textContent = best.plainLyrics || 'Lirik nggak ketemu buat lagu ini.';
+      }
+    } else if (best && best.plainLyrics) {
+      body.textContent = best.plainLyrics;
+    } else if (best && best.instrumental) {
+      body.textContent = 'Lagu ini instrumental (tanpa lirik).';
     } else {
       body.textContent = 'Lirik nggak ketemu buat lagu ini.';
     }
   } catch (e) {
-    body.textContent = 'Gagal ambil lirik.';
+    body.textContent = 'Gagal ambil lirik. Coba lagi bentar.';
   }
 }
 
