@@ -111,6 +111,9 @@
   .auth-card .btn { width: 100%; padding: 12px; border-radius: 10px; background: #a78bfa; color: #0b0b0f; font-weight: 700; font-size: 13.5px; margin-bottom: 8px; }
   .auth-switch { text-align: center; font-size: 12px; color: #8b8b96; }
   .auth-switch button { color: #a78bfa; font-weight: 600; text-decoration: underline; }
+  .auth-error { font-size: 12px; color: #f87171; background: rgba(248,113,113,0.1); border: 1px solid rgba(248,113,113,0.3); border-radius: 8px; padding: 9px 11px; margin-bottom: 10px; line-height: 1.5; }
+  .auth-error.hide { display: none; }
+  .auth-card .btn.loading { opacity: 0.6; pointer-events: none; }
 
   .lyrics-overlay { position: fixed; inset: 0; background: #0b0b0f; z-index: 250; display: flex; flex-direction: column; padding: 16px; padding-top: calc(env(safe-area-inset-top) + 16px); }
   .lyrics-overlay.hide { display: none; }
@@ -226,6 +229,7 @@
     <p id="authDesc">Masuk buat sinkron playlist & history.</p>
     <input id="authUsername" type="text" placeholder="Username">
     <input id="authPassword" type="password" placeholder="Password">
+    <div id="authError" class="auth-error hide"></div>
     <button class="btn" id="authSubmit">Login</button>
     <div class="auth-switch">
       <span id="authSwitchText">Belum punya akun?</span>
@@ -575,6 +579,30 @@ function cleanForLyricsSearch(title) {
     .trim();
 }
 
+function normalizeForMatch(s) {
+  return (s || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function wordOverlapScore(a, b) {
+  const aw = normalizeForMatch(a).split(' ').filter(Boolean);
+  const bw = new Set(normalizeForMatch(b).split(' ').filter(Boolean));
+  if (!aw.length || !bw.size) return 0;
+  let hit = 0;
+  aw.forEach((w) => { if (bw.has(w)) hit++; });
+  return hit / aw.length;
+}
+function pickBestLyricsMatch(list, cleanTitle, artist) {
+  let best = null;
+  let bestScore = 0;
+  for (const cand of list) {
+    const titleScore = wordOverlapScore(cleanTitle, cand.trackName);
+    const artistScore = wordOverlapScore(artist, cand.artistName);
+    const score = titleScore * 0.75 + artistScore * 0.25 + (cand.syncedLyrics ? 0.02 : 0);
+    if (score > bestScore) { bestScore = score; best = cand; }
+  }
+  // Judul harus cukup mirip (bukan asal ambil hasil pertama yang nyasar ke lagu lain)
+  return bestScore >= 0.5 ? best : null;
+}
+
 async function loadLyrics(track) {
   const body = document.getElementById('lyricsBody');
   document.getElementById('lyricsThumb').src = track.thumb;
@@ -594,7 +622,7 @@ async function loadLyrics(track) {
 
     let best = null;
     if (Array.isArray(list) && list.length) {
-      best = list.find((x) => x.syncedLyrics) || list.find((x) => x.plainLyrics) || list[0];
+      best = pickBestLyricsMatch(list, cleanTitle, track.artist);
     }
 
     if (best && best.syncedLyrics) {
