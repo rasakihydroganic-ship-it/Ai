@@ -318,19 +318,32 @@ if (!getApiKey()) openSetup(); else closeSetup();
 // ==========================================
 let authMode = 'login';
 
+function setAuthError(msg) {
+  const el = document.getElementById('authError');
+  if (msg) { el.textContent = msg; el.classList.remove('hide'); }
+  else { el.textContent = ''; el.classList.add('hide'); }
+}
+
 document.getElementById('authSwitchBtn').addEventListener('click', () => {
   authMode = authMode === 'login' ? 'register' : 'login';
   document.getElementById('authTitle').textContent = authMode === 'login' ? 'Login' : 'Register';
   document.getElementById('authSubmit').textContent = authMode === 'login' ? 'Login' : 'Daftar';
   document.getElementById('authSwitchText').textContent = authMode === 'login' ? 'Belum punya akun?' : 'Udah punya akun?';
   document.getElementById('authSwitchBtn').textContent = authMode === 'login' ? 'Register' : 'Login';
+  setAuthError(null);
 });
 
 document.getElementById('authSubmit').addEventListener('click', async () => {
+  // Tutup keyboard dulu biar toast/pesan error di bawah gak ketutupan
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+
   const username = document.getElementById('authUsername').value.trim();
   const password = document.getElementById('authPassword').value;
-  if (!username || !password) { toast('Isi username & password'); return; }
+  setAuthError(null);
+  if (!username || !password) { setAuthError('Isi username & password dulu ya'); return; }
 
+  const submitBtn = document.getElementById('authSubmit');
+  submitBtn.classList.add('loading');
   const endpoint = authMode === 'login' ? '/api/auth/login' : '/api/auth/register';
   try {
     const res = await fetch(endpoint, {
@@ -338,7 +351,9 @@ document.getElementById('authSubmit').addEventListener('click', async () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username, password })
     });
-    const data = await res.json();
+    let data;
+    try { data = await res.json(); } catch { throw new Error('Server gak ngasih respon yang bener (coba cek deploy Railway-nya)'); }
+
     if (data.token) {
       localStorage.setItem(LS_JWT, data.token);
       localStorage.setItem(LS_USER, JSON.stringify(data.user));
@@ -347,10 +362,12 @@ document.getElementById('authSubmit').addEventListener('click', async () => {
       toast(authMode === 'login' ? 'Login berhasil' : 'Register berhasil');
       syncFromServer();
     } else {
-      toast(data.error || 'Gagal auth');
+      setAuthError(data.error || 'Gagal auth');
     }
   } catch (e) {
-    toast('Error: ' + e.message);
+    setAuthError('Gagal konek ke server: ' + e.message);
+  } finally {
+    submitBtn.classList.remove('loading');
   }
 });
 
