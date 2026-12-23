@@ -170,8 +170,14 @@ app.post('/api/history', authRequired, safe((req, res) => {
 
 // ==========================================
 // FILE STATIS (index.html, manifest.json, sw.js, icon)
+// Header no-store biar CDN/edge cache (misal punya Railway) gak nahan versi
+// lama dari file-file ini - setiap deploy baru langsung keliatan efeknya.
 // ==========================================
-app.use(express.static(__dirname));
+app.use(express.static(__dirname, {
+  setHeaders: (res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  }
+}));
 
 // Jaring pengaman terakhir: error apa pun yang kelewat tetep kebales JSON,
 // bukan dibiarin connection putus tanpa body.
